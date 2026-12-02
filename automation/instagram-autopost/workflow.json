@@ -1,0 +1,775 @@
+{
+  "name": "AquaNest – Instagram Product Autopost",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AquaNest → Instagram autopost\nEvery day at 10:00 (Asia/Kolkata), posts the next unposted product from the Google Sheet.\n\n**Before the first run**\n1. Fill in the **Config** node (sheet ID, Cloudinary cloud name + unsigned preset, Instagram account ID).\n2. Create these credentials and select them on the nodes:\n   - **Groq API**: Header Auth, `Authorization` = `Bearer gsk_…`\n   - **Hugging Face**: Header Auth, `Authorization` = `Bearer hf_…`\n   - **Meta Graph Token**: Query Auth, `access_token` = long-lived token\n   - **Google Sheets**: Google Sheets OAuth2\n3. Click **Test run** (Execute workflow), check the post on Instagram, then activate.\n\nFull guide: `automation/instagram-autopost/SETUP.md`",
+        "height": 400,
+        "width": 560,
+        "color": 4
+      },
+      "id": "5146b121-df30-50d1-b8e2-bdedeca5d9f3",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "id": "348b2b76-b8e7-55be-9393-7a2d1123d20c",
+      "name": "Daily at 10:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "859a4963-da33-5400-8bf6-21fd214f6046",
+      "name": "Test run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fc931059-15aa-5c07-b4b2-20d089d07e75",
+              "name": "googleSheetId",
+              "value": "PASTE_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "dce792d9-345e-5393-a829-8eec673f3192",
+              "name": "sheetName",
+              "value": "Products",
+              "type": "string"
+            },
+            {
+              "id": "2aee1fcc-3706-5038-9ffd-3064d7d7f154",
+              "name": "groqModel",
+              "value": "llama-3.3-70b-versatile",
+              "type": "string"
+            },
+            {
+              "id": "3ec0a193-90f4-5f9b-8f32-2f8fc271849f",
+              "name": "hfModel",
+              "value": "black-forest-labs/FLUX.1-schnell",
+              "type": "string"
+            },
+            {
+              "id": "1b83b029-aaf7-5245-9e8e-1b632d736176",
+              "name": "cloudinaryCloudName",
+              "value": "PASTE_CLOUD_NAME",
+              "type": "string"
+            },
+            {
+              "id": "b1514bbd-11e3-54eb-ba34-2eb71a630ce6",
+              "name": "cloudinaryUploadPreset",
+              "value": "PASTE_UNSIGNED_PRESET",
+              "type": "string"
+            },
+            {
+              "id": "f36034b2-19ae-57d3-a0c8-db693521923b",
+              "name": "igUserId",
+              "value": "PASTE_INSTAGRAM_BUSINESS_ACCOUNT_ID",
+              "type": "string"
+            },
+            {
+              "id": "a5f4fcd6-e101-58a2-a867-7e0774461fa5",
+              "name": "graphApiVersion",
+              "value": "v23.0",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "f8e95881-e5a3-5681-96f5-222e62b24525",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetName }}"
+        },
+        "options": {}
+      },
+      "id": "6acfc988-ae68-5e0b-90b6-10aa519ae1b2",
+      "name": "Read Products",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Next product to post: the first row (in sheet order) not marked posted.\nconst isPosted = (r) => String(r.posted ?? '').trim().toUpperCase() === 'TRUE';\nconst next = $input.all().map((i) => i.json).find((r) => r.id && r.name && !isPosted(r));\n\n// Everything has been posted: return nothing so the run stops quietly.\nif (!next) return [];\nreturn [{ json: next }];\n"
+      },
+      "id": "71b435ce-df82-596e-be1f-203cfacf8903",
+      "name": "Pick Product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: $('Config').first().json.groqModel,\n  temperature: 0.8,\n  response_format: { type: 'json_object' },\n  messages: [\n    { role: 'system', content: \"You write Instagram posts for AquaNest, an Indian store that sells water purifiers, dispensers, pumps, filters and spare parts. Reply with one JSON object only, with these keys: \\\"caption\\\" (2 to 4 short, friendly lines; mention the product name and its price in rupees; end with a call to action to DM us or visit the store; no hashtags; at most 2 emojis), \\\"hashtags\\\" (array of 8 to 15 relevant lowercase hashtags without the # sign), \\\"image_prompt\\\" (a detailed prompt for a photorealistic studio product photo of this item on a clean, bright background; no text, no logos, no brand names, no people). Only use facts from the product data: do not invent features, certifications, health claims, discounts or offers.\" },\n    { role: 'user', content: `Product: ${$json.name}\\nCategory: ${$json.category}\\nPrice: ₹${$json.retailPrice}\\nDetails: ${$json.description}` }\n  ]\n}) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "82d2d8a8-0008-58fd-9001-86fabc0ce23c",
+      "name": "Groq: Write Caption",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Groq API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Turn Groq's JSON reply into the final caption and the image prompt.\nconst product = $('Pick Product').first().json;\nconst raw = String($json.choices?.[0]?.message?.content ?? '')\n  .replace(/^```(?:json)?\\s*|\\s*```$/g, '')\n  .trim();\n\nlet ai;\ntry {\n  ai = JSON.parse(raw);\n} catch (e) {\n  throw new Error(`Groq did not return valid JSON: ${raw.slice(0, 200)}`);\n}\n\nconst caption = String(ai.caption ?? '').trim();\nconst imagePrompt = String(ai.image_prompt ?? '').trim();\nif (!caption || !imagePrompt) {\n  throw new Error('Groq reply is missing \"caption\" or \"image_prompt\"');\n}\n\n// Clean hashtags: letters, digits and _ only, lowercase, unique, max 30 (Instagram's limit).\nconst hashtags = [...new Set(\n  (Array.isArray(ai.hashtags) ? ai.hashtags : [])\n    .map((t) => String(t).replace(/[^\\p{L}\\p{N}_]/gu, '').toLowerCase())\n    .filter(Boolean),\n)].slice(0, 30);\n\nlet fullCaption = hashtags.length\n  ? `${caption}\\n\\n${hashtags.map((t) => '#' + t).join(' ')}`\n  : caption;\nfullCaption = fullCaption.slice(0, 2200); // Instagram caption limit\n\nreturn {\n  json: {\n    productId: product.id,\n    productName: product.name,\n    caption: fullCaption,\n    imagePrompt,\n  },\n};\n"
+      },
+      "id": "8dca1378-eeca-5d12-a1f4-ca3f35dc8ad7",
+      "name": "Parse AI Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://router.huggingface.co/hf-inference/models/' + $('Config').first().json.hfModel }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inputs: $json.imagePrompt }) }}",
+        "options": {
+          "timeout": 180000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "image"
+            }
+          }
+        }
+      },
+      "id": "fb34e999-7b72-5ec4-acfe-6ade7f154f40",
+      "name": "Hugging Face: Generate Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Hugging Face"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.cloudinary.com/v1_1/' + $('Config').first().json.cloudinaryCloudName + '/image/upload' }}",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "image"
+            },
+            {
+              "parameterType": "formData",
+              "name": "upload_preset",
+              "value": "={{ $('Config').first().json.cloudinaryUploadPreset }}"
+            },
+            {
+              "parameterType": "formData",
+              "name": "folder",
+              "value": "aquanest/instagram"
+            },
+            {
+              "parameterType": "formData",
+              "name": "tags",
+              "value": "={{ 'aquanest,instagram,' + $('Parse AI Output').first().json.productId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c1317cda-aca7-5ed1-93f2-96aa726f7130",
+      "name": "Cloudinary: Upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6034e210-69ba-5c41-a8c1-a515604d3ab2",
+              "name": "igImageUrl",
+              "type": "string",
+              "value": "={{ $json.secure_url.replace('/upload/', '/upload/c_fill,w_1080,h_1080,f_jpg,q_auto/').replace(/\\.[a-z0-9]+$/i, '.jpg') }}"
+            },
+            {
+              "id": "22dd667a-7e48-5e23-a738-d363ea1b8240",
+              "name": "caption",
+              "type": "string",
+              "value": "={{ $('Parse AI Output').first().json.caption }}"
+            },
+            {
+              "id": "a4db2b89-387c-54fb-85e4-5522e28096a9",
+              "name": "productId",
+              "type": "string",
+              "value": "={{ $('Parse AI Output').first().json.productId }}"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "4866b46d-bd59-585d-a302-622854e75ea0",
+      "name": "Prepare Post",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + $('Config').first().json.graphApiVersion + '/' + $('Config').first().json.igUserId + '/media' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image_url",
+              "value": "={{ $json.igImageUrl }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $json.caption }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "49241132-9320-5f6b-8915-416403affe56",
+      "name": "Instagram: Create Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "name": "Meta Graph Token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "amount": 10,
+        "unit": "seconds"
+      },
+      "id": "e52fea5e-af43-57aa-a7bf-d7e8675d45da",
+      "name": "Wait 10s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        0
+      ],
+      "webhookId": "9a0dfb02-5f45-5f86-9ad2-af35439e2bdb"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://graph.facebook.com/' + $('Config').first().json.graphApiVersion + '/' + $('Instagram: Create Media').first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "status_code"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "65e8276c-908e-5842-a04c-2c2a72df4e43",
+      "name": "Instagram: Check Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        0
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "name": "Meta Graph Token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Instagram processes the image asynchronously; decide whether to publish or wait again.\nconst status = $input.first().json.status_code;\nif (status === 'ERROR' || status === 'EXPIRED') {\n  throw new Error(`Instagram could not process the image (status: ${status})`);\n}\nif (status !== 'FINISHED' && $runIndex >= 11) {\n  throw new Error(`Instagram is still processing the image after ~2 minutes (status: ${status})`);\n}\nreturn [{ json: { ready: status === 'FINISHED', status } }];\n"
+      },
+      "id": "b34e1d05-90fd-54fa-94b0-324c60c7f782",
+      "name": "Container Ready?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5592fdd4-d26d-5bb9-8b26-26e1ec7df863",
+              "leftValue": "={{ $json.ready }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "039d657f-d1ff-5342-83c3-4f033e628e13",
+      "name": "Is Ready",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + $('Config').first().json.graphApiVersion + '/' + $('Config').first().json.igUserId + '/media_publish' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "creation_id",
+              "value": "={{ $('Instagram: Create Media').first().json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "522dbcc0-3a8b-590f-b66f-7204898e8cfd",
+      "name": "Instagram: Publish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        -100
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "name": "Meta Graph Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Prepare Post').first().json.productId }}",
+            "posted": "TRUE",
+            "postedAt": "={{ $now.toISO() }}",
+            "igMediaId": "={{ $json.id }}",
+            "postImageUrl": "={{ $('Prepare Post').first().json.igImageUrl }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "posted",
+              "displayName": "posted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "postedAt",
+              "displayName": "postedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "igMediaId",
+              "displayName": "igMediaId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "postImageUrl",
+              "displayName": "postImageUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b7fff806-2c04-50df-aed9-a5edb2dba151",
+      "name": "Mark Posted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3300,
+        -100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Daily at 10:00": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Products": {
+      "main": [
+        [
+          {
+            "node": "Pick Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Product": {
+      "main": [
+        [
+          {
+            "node": "Groq: Write Caption",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq: Write Caption": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output": {
+      "main": [
+        [
+          {
+            "node": "Hugging Face: Generate Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hugging Face: Generate Image": {
+      "main": [
+        [
+          {
+            "node": "Cloudinary: Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cloudinary: Upload": {
+      "main": [
+        [
+          {
+            "node": "Prepare Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Post": {
+      "main": [
+        [
+          {
+            "node": "Instagram: Create Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram: Create Media": {
+      "main": [
+        [
+          {
+            "node": "Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 10s": {
+      "main": [
+        [
+          {
+            "node": "Instagram: Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram: Check Status": {
+      "main": [
+        [
+          {
+            "node": "Container Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Container Ready?": {
+      "main": [
+        [
+          {
+            "node": "Is Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test run": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Ready": {
+      "main": [
+        [
+          {
+            "node": "Instagram: Publish",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram: Publish": {
+      "main": [
+        [
+          {
+            "node": "Mark Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "tags": []
+}
