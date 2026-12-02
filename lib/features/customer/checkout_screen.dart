@@ -57,7 +57,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     _rz.open({
       'key': kRazorpayKeyId,
       'amount': _total * 100, // paise
-      'name': 'AquaStore',
+      'name': 'AquaNest',
       'description': 'Order payment',
       'prefill': {'contact': user.phone, 'email': user.email},
       'theme': {'color': '#1565C0'},

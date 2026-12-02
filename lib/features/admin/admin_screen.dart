@@ -21,7 +21,7 @@ class AdminScreen extends ConsumerWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('AquaStore Admin'),
+          title: const Text('AquaNest Admin'),
           actions: [
             IconButton(
               icon: const Icon(Icons.logout),

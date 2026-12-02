@@ -35,7 +35,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          user?.isApprovedDealer == true ? 'AquaStore Dealer' : 'AquaStore',
+          user?.isApprovedDealer == true ? 'AquaNest Dealer' : 'AquaNest',
         ),
         actions: [
           IconButton(
