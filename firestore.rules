@@ -1,0 +1,108 @@
+rules_version = '2';
+
+// AquaNest Firestore security rules.
+// Roles live in users/{uid}.role ('customer' | 'dealer' | 'admin').
+// 'admin' can only be granted from the Firebase console or the Admin SDK.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    function myProfilePath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+    function myProfile() {
+      return get(myProfilePath()).data;
+    }
+    function isAdmin() {
+      return signedIn() && exists(myProfilePath()) && myProfile().role == 'admin';
+    }
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+
+    // ---------- Users ----------
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+
+      // Sign-up: you may only create your own profile, as a customer or a
+      // *pending* dealer. Nobody can make themselves admin or approve themselves.
+      allow create: if isSelf(uid)
+        && incoming().keys().hasOnly(['name', 'email', 'phone', 'role', 'dealerStatus', 'createdAt', 'referredByCode'])
+        && incoming().name is string && incoming().name.size() > 0
+        && (!('referredByCode' in incoming())
+            || (incoming().referredByCode is string
+                && incoming().referredByCode.matches('^[A-Z0-9]{4,12}$')))
+        && (
+          (incoming().role == 'customer' && incoming().dealerStatus == 'none')
+          || (incoming().role == 'dealer' && incoming().dealerStatus == 'pending')
+        );
+
+      // Users may edit their contact details and push tokens; role and
+      // dealerStatus are admin-only.
+      allow update: if (isSelf(uid) && changedKeys().hasOnly(['name', 'phone', 'fcmTokens']))
+        || isAdmin();
+      allow delete: if isAdmin();
+
+      // Referral rewards: issued and spent only by Cloud Functions.
+      match /coupons/{couponId} {
+        allow read: if isSelf(uid) || isAdmin();
+        allow write: if false;
+      }
+    }
+
+    // Referral code → uid lookup, used only by Cloud Functions.
+    match /referralCodes/{code} {
+      allow read, write: if false;
+    }
+
+    // ---------- Catalogue & settings ----------
+    match /products/{productId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /settings/{settingId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---------- Orders ----------
+    match /orders/{orderId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+
+      // Customers place orders for themselves, as 'placed', with the role on
+      // their profile (so a customer can't claim dealer prices by role).
+      // Totals are re-checked server-side by the verifyOrder Cloud Function.
+      allow create: if signedIn()
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'placed'
+        && incoming().role == myProfile().role
+        && incoming().total is int && incoming().total > 0
+        && incoming().items is list && incoming().items.size() > 0
+        // A coupon must be one of your own, still unused. (The function
+        // re-checks it in a transaction and marks it used.)
+        && (!('couponId' in incoming())
+            || get(/databases/$(database)/documents/users/$(request.auth.uid)/coupons/$(incoming().couponId)).data.status == 'available');
+
+      allow update: if isAdmin() && changedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---------- Service requests ----------
+    match /serviceRequests/{requestId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if signedIn()
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open';
+      allow update: if isAdmin() && changedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

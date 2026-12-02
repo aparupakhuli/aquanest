@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'push_service.dart';
 
 class AuthService {
   final _auth = FirebaseAuth.instance;
@@ -14,6 +15,7 @@ class AuthService {
     required String password,
     required String phone,
     required bool asDealer,
+    String referralCode = '',
   }) async {
     final cred = await _auth.createUserWithEmailAndPassword(
       email: email,
@@ -25,9 +27,14 @@ class AuthService {
       'phone': phone,
       'role': asDealer ? 'dealer' : 'customer',
       'dealerStatus': asDealer ? 'pending' : 'none',
+      // Resolved and rewarded by the onUserCreated Cloud Function.
+      if (referralCode.isNotEmpty) 'referredByCode': referralCode,
       'createdAt': FieldValue.serverTimestamp(),
     });
   }
 
-  Future<void> logout() => _auth.signOut();
+  Future<void> logout() async {
+    await PushService.instance.unregister();
+    await _auth.signOut();
+  }
 }

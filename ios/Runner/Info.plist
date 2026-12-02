@@ -7,7 +7,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Water Purifier Application</string>
+	<string>AquaNest</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>AquaNest uses your location to pin your delivery address on the map.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

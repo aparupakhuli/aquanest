@@ -1,1 +1,51 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"water-purifier-application","appId":"1:832383544546:android:912bf884bcd26936dfc2bb","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"water-purifier-application","configurations":{"android":"1:832383544546:android:912bf884bcd26936dfc2bb","ios":"1:832383544546:ios:4f94237b39226602dfc2bb"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "water-purifier-application",
+          "appId": "1:832383544546:android:912bf884bcd26936dfc2bb",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "water-purifier-application",
+          "configurations": {
+            "android": "1:832383544546:android:912bf884bcd26936dfc2bb",
+            "ios": "1:832383544546:ios:4f94237b39226602dfc2bb"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.local",
+        "test"
+      ],
+      "runtime": "nodejs22"
+    }
+  ],
+  "emulators": {
+    "firestore": {
+      "port": 8080
+    },
+    "auth": {
+      "port": 9099
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

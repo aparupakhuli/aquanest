@@ -67,8 +67,12 @@ class SeedService {
     ],
   };
 
+  /// Adds catalogue products that don't exist yet and returns how many were
+  /// added. Existing products are left alone, so re-running never resets
+  /// stock, prices or images.
   Future<int> seed() async {
     final col = FirebaseFirestore.instance.collection('products');
+    final existing = {for (final d in (await col.get()).docs) d.id};
     final batch = FirebaseFirestore.instance.batch();
     var n = 0;
     _data.forEach((category, items) {
@@ -76,6 +80,7 @@ class SeedService {
         final name = it[0] as String;
         final retail = it[1] as int;
         final id = name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+        if (existing.contains(id)) continue;
         batch.set(col.doc(id), {
           'name': name,
           'category': category,
@@ -88,7 +93,7 @@ class SeedService {
         n++;
       }
     });
-    await batch.commit();
+    if (n > 0) await batch.commit();
     return n;
   }
 }
