@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'push_service.dart';
 
 class AuthService {
   final _auth = FirebaseAuth.instance;
@@ -29,5 +30,8 @@ class AuthService {
     });
   }
 
-  Future<void> logout() => _auth.signOut();
+  Future<void> logout() async {
+    await PushService.instance.unregister();
+    await _auth.signOut();
+  }
 }

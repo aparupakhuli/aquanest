@@ -2,10 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 class AppOrder {
   final String id, userId, userName, userEmail, role, status;
-  final String paymentMethod, paymentId, address;
+  final String paymentMethod, paymentId, address, userPhone;
   final int total;
   final List<Map<String, dynamic>> items;
   final DateTime? createdAt;
+  final double? lat, lng; // delivery point picked on the map
+  final bool priceMismatch; // set by the verifyOrder Cloud Function
 
   const AppOrder({
     required this.id,
@@ -20,7 +22,18 @@ class AppOrder {
     required this.total,
     required this.items,
     this.createdAt,
+    this.userPhone = '',
+    this.lat,
+    this.lng,
+    this.priceMismatch = false,
   });
+
+  String get paymentLabel => switch (paymentMethod) {
+    'cod' => 'Cash on delivery',
+    'razorpay' => 'Paid online',
+    'razorpay_test_simulated' => 'Paid online (test)',
+    final m => m,
+  };
 
   factory AppOrder.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
     final m = d.data()!;
@@ -37,6 +50,10 @@ class AppOrder {
       total: (m['total'] ?? 0).toInt(),
       items: List<Map<String, dynamic>>.from(m['items'] ?? []),
       createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
+      userPhone: m['userPhone'] ?? '',
+      lat: (m['location'] as GeoPoint?)?.latitude,
+      lng: (m['location'] as GeoPoint?)?.longitude,
+      priceMismatch: m['priceCheck'] == 'mismatch',
     );
   }
 }

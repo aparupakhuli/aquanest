@@ -17,6 +17,12 @@ flutter test test/widget_test.dart   # single file
 flutter test --plain-name "<name>"   # single test by name
 dart run flutter_launcher_icons      # regenerate launcher icons from assets/icon/icon.png
 python make_icon.py                  # regenerate assets/icon/*.png (needs Pillow; .venv exists)
+flutter build web --release
+
+cd firebase-tests && npm run test:emulator   # Firestore rules tests (starts the emulator)
+cd functions && npm test                     # Cloud Functions logic tests
+cd tools && npm test                         # admin-script helper tests
+firebase deploy --only firestore:rules       # .firebaserc points at water-purifier-application
 ```
 
 ## Architecture
@@ -28,14 +34,30 @@ python make_icon.py                  # regenerate assets/icon/*.png (needs Pillo
   - unapproved `dealer` → `/pending`
   - everyone else → `/home`
   
-  Customers and dealers share `CatalogScreen`. Screens below the catalog (cart, checkout, orders, service) open with `Navigator.push`, not go_router routes.
-- **Roles and pricing:** `AuthService.register` creates the `users/{uid}` doc with `role` (`customer`/`dealer`) and `dealerStatus` (`none`/`pending`, which admin sets to `approved`). `Product.priceFor(user)` returns `wholesalePrice` for approved dealers and `retailPrice` for everyone else. Always price through `priceFor`.
-- **Orders:** `OrderService.placeOrder` copies each item's unit price into the order doc, so later price changes don't alter old orders. Prices are whole rupees stored as `int`. `paymentMethod` is `'razorpay'` or `'cod'`. Checkout uses the Razorpay SDK, and `kRazorpayKeyId` in `checkout_screen.dart` is a placeholder test key.
-- **Firestore collections:** `users`, `products`, `orders`, `serviceRequests`. Queries avoid `orderBy` combined with `where`, so no composite indexes are needed: lists are sorted by `createdAt` on the client. Keep that pattern, or add the index. Firestore rules are not stored in this repo.
+  `/home` and `/dealer` both open `HomeShell`.
+- **Roles and pricing:** `AuthService.register` creates the `users/{uid}` doc with `role` (`customer`/`dealer`) and `dealerStatus` (`none`/`pending`, which admin sets to `approved`). `Product.priceFor(user)` returns `wholesalePrice` for approved dealers and `retailPrice` for everyone else. Always price through `priceFor`. Dealer bulk terms (minimum order quantity, tiered discounts) live in `settings/dealerPricing` (`models/dealer_pricing.dart`). A cart line's price comes from `LinePrice.of(product, user, qty, pricing)`, and the cart uses it through `cartLinesProvider` / `cartTotalProvider`. `functions/src/pricing.js` is a server copy of the same rules: change both together and keep their tests in sync.
+- **Orders:** `OrderService.placeOrder` copies each item's unit price into the order doc, so later price changes don't alter old orders. Prices are whole rupees stored as `int`. `paymentMethod` is `'razorpay'`, `'cod'` or `'razorpay_test_simulated'`. On mobile, checkout uses the Razorpay SDK with the test key `kRazorpayKeyId`. On web, the plugin is missing, so checkout falls back to a simulated payment dialog.
+- **Firestore collections:** `users`, `products`, `orders`, `serviceRequests`, `settings` (`dealerPricing`). Queries avoid `orderBy` combined with `where`, so no composite indexes are needed: lists are sorted by `createdAt` on the client. Keep that pattern, or add the index. Rules are in `firestore.rules` (deployed) with emulator tests in `firebase-tests/`. When you change what the app writes, update the rules and their tests too: the rules allow only specific keys and values (for example new orders must have `status: 'placed'` and the user's own `role`).
 - **Seeding:** `SeedService.seed()` writes the product catalogue in one batch. Doc ids are slugs of the product names. Wholesale price is 80% of retail. `imageUrl` is empty and meant to be filled after a Cloudinary upload. It runs from the admin screen.
 
-## Known inconsistencies (check before relying on them)
+- **Cloud Functions** (`functions/`, Node 22, ESM, region `asia-south1`):
+  - `onOrderCreated` re-prices the order and writes `priceCheck`/`expectedTotal`.
+  - Order, service and dealer-status triggers send notifications through `src/channels.js`: FCM, EmailJS and TextBee.
+  - Each channel turns itself off when its settings are empty. Secrets come from `defineSecret`, never from the app.
+- **Push:** `services/push_service.dart` saves the device's FCM token to `users/{uid}.fcmTokens` (Android only) and removes it on logout.
+- **Maps:** flutter_map with OpenStreetMap tiles and Nominatim (`services/geocoding_service.dart`). Search runs only on submit, to respect Nominatim's usage policy. Orders store an optional `location` GeoPoint.
+- **Admin scripts** (`tools/`, firebase-admin with a service account set in `tools/.env`): `create-test-accounts.mjs` and `backfill-product-images.mjs` (Hugging Face → Cloudinary → `imageUrl`).
 
-- `router.dart` defines its own temporary `AdminScreen`, which only has a seed button, and the `/admin` route uses that one. The full admin UI, with orders, dealers and service tabs, is in `lib/features/admin/admin_screen.dart`. It is a separate class with the same name and isn't wired to the router yet.
-- `checkout_screen.dart` imports `razorpay_flutter`, but that package is missing from `pubspec.yaml`.
-- `test/widget_test.dart` is still the Flutter counter template and refers to `MyApp`, which doesn't exist. The real root widget is `App`, and it needs `ProviderScope` and Firebase. The test won't compile until it is rewritten.
+## UI conventions
+
+- Colours, text styles and component themes live in `lib/core/theme.dart` (`AppColors`, `buildAppTheme()`, `categoryStyle()`). Products have no photos yet, so `ProductImage` shows a tinted tile with the category's icon.
+- Reusable widgets and helpers are in `lib/core/widgets.dart`: `rupees()`, `formatDate()`, `errorMessage()`, `showToast()`, `Pill`/`StatusChip`, `BusyButton`, `BottomActionBar`, `EmptyState` and `AsyncListView`. Use these instead of writing new ones.
+- Customers and dealers get `HomeShell`, which has bottom-nav tabs for Shop, Orders and Service. Each tab is built the first time it is opened. Cart, product detail and checkout open with `Navigator.push`.
+
+## Tests
+
+The tests don't need Firebase: they replace the stream providers through `ProviderScope` overrides (see `test/helpers.dart` → `pumpApp`, `userOverride`, `productsOverride`). Never let a test reach `FirebaseFirestore.instance` or `FirebaseAuth.instance`. With Riverpod 3 in a bare `ProviderContainer`, call `container.listen(provider, ...)` before awaiting `.future`, because providers with no listener are paused.
+
+## Known issues
+
+`docs/code-review.md` lists the open bugs. The most serious: on web, checkout always uses the simulated payment, the Razorpay signature is never verified on a server, and stock is not enforced. Order prices are re-checked by a Cloud Function but only flagged, not rejected.

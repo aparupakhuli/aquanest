@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'providers.dart';
+import 'theme.dart';
+import '../features/admin/admin_screen.dart';
 import '../features/auth/login_screen.dart';
-import '../features/customer/catalog_screen.dart';
-import '../services/seed_service.dart';
+import '../features/auth/pending_screen.dart';
+import '../features/customer/home_shell.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
-  ref.listen(authStateProvider, (_, __) => refresh.value++);
-  ref.listen(appUserProvider, (_, __) => refresh.value++);
+  ref.listen(authStateProvider, (_, _) => refresh.value++);
+  ref.listen(appUserProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
@@ -35,15 +37,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       return loc.startsWith(target) ? null : target;
     },
     routes: [
-      GoRoute(path: '/splash', builder: (_, __) => const _Splash()),
-      GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
-      GoRoute(path: '/home', builder: (_, __) => const CatalogScreen()),
-      GoRoute(path: '/dealer', builder: (_, __) => const CatalogScreen()),
-      GoRoute(
-        path: '/pending',
-        builder: (_, __) => const _Placeholder('Dealer approval pending'),
-      ),
-      GoRoute(path: '/admin', builder: (_, __) => const AdminScreen()),
+      GoRoute(path: '/splash', builder: (_, _) => const _Splash()),
+      GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      GoRoute(path: '/home', builder: (_, _) => const HomeShell()),
+      GoRoute(path: '/dealer', builder: (_, _) => const HomeShell()),
+      GoRoute(path: '/pending', builder: (_, _) => const PendingScreen()),
+      GoRoute(path: '/admin', builder: (_, _) => const AdminScreen()),
     ],
   );
 });
@@ -51,53 +50,19 @@ final routerProvider = Provider<GoRouter>((ref) {
 class _Splash extends StatelessWidget {
   const _Splash();
   @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: CircularProgressIndicator()));
-}
-
-class AdminScreen extends ConsumerWidget {
-  const AdminScreen();
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Admin (temporary)'),
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.logout),
-          onPressed: () => ref.read(authServiceProvider).logout(),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => const Scaffold(
     body: Center(
-      child: FilledButton(
-        onPressed: () async {
-          final n = await SeedService().seed();
-          if (context.mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text('Seeded $n products')));
-          }
-        },
-        child: const Text('Seed products (run once)'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.water_drop, size: 56, color: AppColors.accent),
+          SizedBox(height: 20),
+          SizedBox.square(
+            dimension: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+        ],
       ),
     ),
-  );
-}
-
-class _Placeholder extends ConsumerWidget {
-  final String title;
-  const _Placeholder(this.title);
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    appBar: AppBar(
-      title: Text(title),
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.logout),
-          onPressed: () => ref.read(authServiceProvider).logout(),
-        ),
-      ],
-    ),
-    body: Center(child: Text(title)),
   );
 }

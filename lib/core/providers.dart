@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_user.dart';
+import '../models/dealer_pricing.dart';
 import '../services/auth_service.dart';
 import '../models/product.dart';
 import "../services/order_service.dart";
@@ -40,20 +41,28 @@ class CartItem {
 
 class CartNotifier extends Notifier<Map<String, CartItem>> {
   @override
-  Map<String, CartItem> build() => {};
-
-  void add(Product p) {
-    final cur = state[p.id];
-    state = {...state, p.id: CartItem(p, (cur?.qty ?? 0) + 1)};
+  Map<String, CartItem> build() {
+    // A new sign-in starts with an empty cart, so carts never leak between
+    // accounts on a shared device.
+    ref.watch(authStateProvider.select((a) => a.value?.uid));
+    return {};
   }
 
-  void decrement(String id) {
+  void add(Product p, {int by = 1}) => setQty(p, (state[p.id]?.qty ?? 0) + by);
+
+  /// Adds one more, or starts the line at [startQty] (the dealer minimum).
+  void addOrStart(Product p, int startQty) =>
+      add(p, by: state.containsKey(p.id) ? 1 : startQty);
+
+  void decrement(String id, {int by = 1}) {
     final cur = state[id];
-    if (cur == null) return;
+    if (cur != null) setQty(cur.product, cur.qty - by);
+  }
+
+  /// Sets an exact quantity; 0 or less removes the line.
+  void setQty(Product p, int qty) {
     final next = {...state};
-    cur.qty <= 1
-        ? next.remove(id)
-        : next[id] = CartItem(cur.product, cur.qty - 1);
+    qty <= 0 ? next.remove(p.id) : next[p.id] = CartItem(p, qty);
     state = next;
   }
 
@@ -62,6 +71,49 @@ class CartNotifier extends Notifier<Map<String, CartItem>> {
 
 final cartProvider = NotifierProvider<CartNotifier, Map<String, CartItem>>(
   CartNotifier.new,
+);
+
+final cartCountProvider = Provider<int>(
+  (ref) => ref.watch(cartProvider).values.fold(0, (s, i) => s + i.qty),
+);
+
+/// Admin-managed dealer bulk rules (minimum quantity, tier discounts).
+final dealerPricingProvider = StreamProvider<DealerPricing>((ref) {
+  return FirebaseFirestore.instance
+      .doc('settings/dealerPricing')
+      .snapshots()
+      .map(DealerPricing.fromDoc);
+});
+
+/// Units a new cart line starts with: the dealer minimum, otherwise 1.
+final startQtyProvider = Provider<int>((ref) {
+  final dealer = ref.watch(appUserProvider).value?.isApprovedDealer ?? false;
+  if (!dealer) return 1;
+  return ref.watch(dealerPricingProvider).value?.minOrderQty ?? 1;
+});
+
+typedef CartLine = ({CartItem item, LinePrice price});
+
+/// Every cart line priced for the signed-in user. Cart, checkout and the
+/// saved order all read prices from here.
+final cartLinesProvider = Provider<List<CartLine>>((ref) {
+  final user = ref.watch(appUserProvider).value;
+  final pricing = user?.isApprovedDealer ?? false
+      ? ref.watch(dealerPricingProvider).value ?? DealerPricing.none
+      : DealerPricing.none;
+  return [
+    for (final item in ref.watch(cartProvider).values)
+      (item: item, price: LinePrice.of(item.product, user, item.qty, pricing)),
+  ];
+});
+
+final cartTotalProvider = Provider<int>(
+  (ref) => ref.watch(cartLinesProvider).fold(0, (s, l) => s + l.price.total),
+);
+
+/// True when a dealer line is under the minimum order quantity.
+final cartBelowMinimumProvider = Provider<bool>(
+  (ref) => ref.watch(cartLinesProvider).any((l) => l.price.belowMinimum),
 );
 
 final myOrdersProvider = StreamProvider<List<AppOrder>>((ref) {
