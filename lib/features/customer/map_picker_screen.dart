@@ -146,7 +146,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
             child: Material(
               elevation: 4,
               borderRadius: BorderRadius.circular(16),
-              color: Colors.white,
+              color: context.palette.card,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -155,7 +155,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => _doSearch(),
                     decoration: InputDecoration(
-                      fillColor: Colors.white,
+                      fillColor: context.palette.card,
                       hintText: 'Search area, street or PIN code',
                       prefixIcon: const Icon(Icons.search),
                       suffixIcon: IconButton(
@@ -194,8 +194,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
         padding: const EdgeInsets.only(bottom: 120),
         child: FloatingActionButton.small(
           tooltip: 'Use my location',
-          backgroundColor: Colors.white,
-          foregroundColor: AppColors.ink,
+          backgroundColor: context.palette.card,
+          foregroundColor: context.palette.ink,
           onPressed: _busy ? null : _useMyLocation,
           child: const Icon(Icons.my_location),
         ),

@@ -1,9 +1,9 @@
 {
-  "name": "AquaNest – Instagram Product Autopost",
+  "name": "AquaNest – Instagram + WhatsApp Product Autopost",
   "nodes": [
     {
       "parameters": {
-        "content": "## AquaNest → Instagram autopost\nEvery day at 10:00 (Asia/Kolkata), posts the next unposted product from the Google Sheet.\n\n**Before the first run**\n1. Fill in the **Config** node (sheet ID, Cloudinary cloud name + unsigned preset, Instagram account ID).\n2. Create these credentials and select them on the nodes:\n   - **Groq API**: Header Auth, `Authorization` = `Bearer gsk_…`\n   - **Hugging Face**: Header Auth, `Authorization` = `Bearer hf_…`\n   - **Meta Graph Token**: Query Auth, `access_token` = long-lived token\n   - **Google Sheets**: Google Sheets OAuth2\n3. Click **Test run** (Execute workflow), check the post on Instagram, then activate.\n\nFull guide: `automation/instagram-autopost/SETUP.md`",
+        "content": "## AquaNest → Instagram autopost\nEvery day at 10:00 (Asia/Kolkata), posts the next unposted product from the Google Sheet.\n\n**Before the first run**\n1. Fill in the **Config** node (sheet ID, Cloudinary cloud name + unsigned preset, Instagram account ID).\n2. Create these credentials and select them on the nodes:\n   - **Groq API**: Header Auth, `Authorization` = `Bearer gsk_…`\n   - **Hugging Face**: Header Auth, `Authorization` = `Bearer hf_…`\n   - **Meta Graph Token**: Query Auth, `access_token` = long-lived token\n   - **Google Sheets**: Google Sheets OAuth2\n   - **WAHA API**: Header Auth, `X-Api-Key` = your WAHA key (only if WhatsApp is on)\n3. Click **Test run** (Execute workflow), check the post on Instagram, then activate.\n\nWhatsApp Status runs after Instagram publishes; a WhatsApp failure is\nrecorded on the sheet (`waStatus`) and never undoes the Instagram post.\n\nFull guide: `automation/instagram-autopost/SETUP.md`",
         "height": 400,
         "width": 560,
         "color": 4
@@ -98,6 +98,24 @@
               "id": "a5f4fcd6-e101-58a2-a867-7e0774461fa5",
               "name": "graphApiVersion",
               "value": "v23.0",
+              "type": "string"
+            },
+            {
+              "id": "d8ac04cd-e592-51ec-a63c-ebdbfb711308",
+              "name": "whatsappEnabled",
+              "value": "true",
+              "type": "string"
+            },
+            {
+              "id": "1388dfe6-d411-5109-a71b-49458f010193",
+              "name": "wahaUrl",
+              "value": "http://waha:3000",
+              "type": "string"
+            },
+            {
+              "id": "2392fa54-c638-5d89-9c3a-eec0820a5f74",
+              "name": "wahaSession",
+              "value": "default",
               "type": "string"
             }
           ]
@@ -577,6 +595,204 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ed51b6d2-d268-52c4-b93e-e81b5a411419",
+              "leftValue": "={{ $('Config').first().json.whatsappEnabled }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "edb00a6f-d577-5e8f-ae03-b60ac25c60a7",
+      "name": "WhatsApp Enabled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3520,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.wahaUrl + '/api/' + $('Config').first().json.wahaSession + '/status/image' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  file: { mimetype: 'image/jpeg', url: $('Prepare Post').first().json.igImageUrl },\n  caption: $('Prepare Post').first().json.caption.replace(/(^|\\s)#[^\\s#]+/g, '').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 700),\n}) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "77a43125-dacd-5393-8b10-dfe28ecad931",
+      "name": "WhatsApp: Post Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        -200
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "WAHA API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Prepare Post').first().json.productId }}",
+            "waStatus": "posted",
+            "waPostedAt": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "waStatus",
+              "displayName": "waStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "waPostedAt",
+              "displayName": "waPostedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6d9b78d0-8a2e-54b5-a9b6-6f97ee528180",
+      "name": "Mark WhatsApp Posted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3960,
+        -260
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Prepare Post').first().json.productId }}",
+            "waStatus": "={{ 'failed: ' + String($json.error?.message ?? $json.message ?? 'unknown').slice(0, 200) }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "waStatus",
+              "displayName": "waStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f2ebecd3-9131-585b-9a13-d58ed2feef21",
+      "name": "Mark WhatsApp Failed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3960,
+        -100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     }
   ],
   "connections": {
@@ -757,6 +973,47 @@
         [
           {
             "node": "Mark Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Posted": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp Enabled?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Enabled?": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp: Post Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "WhatsApp: Post Status": {
+      "main": [
+        [
+          {
+            "node": "Mark WhatsApp Posted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark WhatsApp Failed",
             "type": "main",
             "index": 0
           }

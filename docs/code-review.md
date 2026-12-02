@@ -70,3 +70,7 @@ Scope: the features as implemented on 2026-12-02 (auth and roles, catalog, cart,
 25. **The quantity dialog crashed when closing** **[fixed]**. Its `TextEditingController` was disposed as soon as the dialog's future completed, while the close animation was still building the `TextField`. The dialog now owns its controller in a `StatefulWidget`.
 26. **Price checks compare against today's prices.** `onOrderCreated` re-prices from the current catalogue, so an admin changing a price in the seconds before an order is placed shows that order as a mismatch. That's a false alarm, which is why mismatches are flagged for review rather than cancelled.
 27. **Web has no push notifications.** Web push needs a Firebase web app and a VAPID key, which don't exist yet (see README → Limitations).
+28. **The lightbox squeezed the photo into a thin strip** **[fixed before release]**. The viewer's `Stack` sized itself to its top bar, so the zoomable image was about 50 px tall. It now uses `StackFit.expand`, and a test checks that the image area fills the screen.
+29. **The login footer overflowed on narrow phones** **[fixed]**. "New to AquaNest? Create account" was a `Row`, which ran off-screen at large text sizes. It is now a `Wrap`.
+30. **Referral codes for existing accounts.** Codes are assigned when a profile is created, so accounts made before the functions were deployed need `tools/backfill-referral-codes.mjs` run once.
+

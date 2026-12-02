@@ -5,7 +5,9 @@
 //   orders/{id}           status  → notify customer (push, email, SMS for milestones)
 //   serviceRequests/{id}  created → notify customer + admins
 //   serviceRequests/{id}  status  → notify customer
+//   users/{uid}           created → assign a referral code, apply the friend's code
 //   users/{uid}           dealerStatus → tell the dealer they were approved/rejected
+//   orders/{id}           delivered → first delivery of a referred user rewards the referrer
 //
 // Configuration (see functions/.env.example and README → Notifications):
 //   secrets: EMAILJS_PRIVATE_KEY, TEXTBEE_API_KEY
@@ -21,6 +23,7 @@ import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/fire
 import { sendEmail, sendPush, sendSms } from './src/channels.js';
 import * as msg from './src/messages.js';
 import { parsePricing, verifyOrder } from './src/pricing.js';
+import { couponProblem, generateCode, normalizeCode, parseReferralSettings } from './src/referral.js';
 
 initializeApp();
 setGlobalOptions({ region: 'asia-south1', maxInstances: 5 });
@@ -35,6 +38,7 @@ const ADMIN_EMAIL = defineString('ADMIN_EMAIL', { default: '' });
 const ADMIN_PHONE = defineString('ADMIN_PHONE', { default: '' });
 
 const secrets = [EMAILJS_PRIVATE_KEY, TEXTBEE_API_KEY];
+const ALREADY_EXISTS = 6; // gRPC status code from Firestore create()
 const db = () => getFirestore();
 
 const emailCfg = () => ({
@@ -60,6 +64,27 @@ async function profile(uid) {
   return snap.exists ? snap.data() : null;
 }
 
+async function referralSettings() {
+  return parseReferralSettings((await db().doc('settings/referral').get()).data());
+}
+
+/**
+ * Redeems the order's coupon: in one transaction, reads it and marks it used
+ * if it is valid for this order. Returns { percent, problem } for verifyOrder.
+ */
+async function redeemCoupon(orderRef, order) {
+  const ref = db().doc(`users/${order.userId}/coupons/${order.couponId}`);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const coupon = snap.exists ? snap.data() : null;
+    const problem = couponProblem(coupon, order, orderRef.id);
+    if (!problem && coupon.status === 'available') {
+      tx.update(ref, { status: 'used', usedOrderId: orderRef.id, usedAt: FieldValue.serverTimestamp() });
+    }
+    return { percent: Number(coupon?.percent) || 0, problem };
+  });
+}
+
 /** Re-prices a new order from the catalogue and records the result on it. */
 async function checkOrderPrices(ref, order, user) {
   const ids = [...new Set((order.items ?? []).map((i) => i.productId).filter(Boolean))];
@@ -70,7 +95,8 @@ async function checkOrderPrices(ref, order, user) {
   const products = Object.fromEntries(
     productSnaps.filter((s) => s.exists).map((s) => [s.id, s.data()]),
   );
-  const result = verifyOrder(order, user, products, parsePricing(pricingSnap.data()));
+  const coupon = order.couponId ? await redeemCoupon(ref, order) : null;
+  const result = verifyOrder(order, user, products, parsePricing(pricingSnap.data()), coupon);
   await ref.update({
     priceCheck: result.ok ? 'ok' : 'mismatch',
     expectedTotal: result.expectedTotal,
@@ -109,7 +135,88 @@ export const onOrderUpdated = onDocumentUpdated({ document: 'orders/{orderId}', 
     push([after.userId], m, { type: 'order', orderId: event.params.orderId }),
     email(after.userEmail, m.subject, m.email),
     m.sendSms ? sms(after.userPhone, m.sms) : null,
+    after.status === 'delivered' ? rewardReferrer(after.userId, event.params.orderId) : null,
   ]);
+});
+
+/**
+ * On a referred user's first delivered order, give their referrer a one-time
+ * coupon. The buyer is marked referralRewarded in the same transaction, so a
+ * second delivery (or a retried trigger) never pays out twice.
+ */
+async function rewardReferrer(buyerUid, orderId) {
+  const buyerRef = db().doc(`users/${buyerUid}`);
+  const { referrerPercent } = await referralSettings();
+  const reward = await db().runTransaction(async (tx) => {
+    const buyer = (await tx.get(buyerRef)).data();
+    if (!buyer?.referredBy || buyer.referralRewarded) return null;
+    tx.update(buyerRef, { referralRewarded: true });
+    if (referrerPercent <= 0) return null;
+    tx.create(db().collection(`users/${buyer.referredBy}/coupons`).doc(), {
+      percent: referrerPercent,
+      reason: 'referral',
+      status: 'available',
+      fromUser: buyerUid,
+      orderId,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return { referrer: buyer.referredBy, friend: buyer.name };
+  });
+  if (reward) {
+    await push([reward.referrer], msg.referralRewarded(reward.friend, referrerPercent), { type: 'referral' });
+  }
+}
+
+/** Reserves a unique referral code for [uid] in referralCodes/{code}. */
+async function assignReferralCode(uid) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateCode();
+    try {
+      await db().doc(`referralCodes/${code}`).create({ uid, createdAt: FieldValue.serverTimestamp() });
+      return code;
+    } catch (e) {
+      if (e.code !== ALREADY_EXISTS) throw e;
+    }
+  }
+  throw new Error('Could not find a free referral code');
+}
+
+export const onUserCreated = onDocumentCreated('users/{uid}', async (event) => {
+  const uid = event.params.uid;
+  // Re-read: events can be delivered twice, and the first run may have
+  // already assigned a code.
+  const fresh = await event.data?.ref.get();
+  const user = fresh?.data();
+  if (!user || user.referralCode) return;
+  const update = { referralCode: await assignReferralCode(uid) };
+
+  const friendCode = normalizeCode(user.referredByCode);
+  if (friendCode) {
+    const codeSnap = await db().doc(`referralCodes/${friendCode}`).get();
+    const referrer = codeSnap.get('uid');
+    if (referrer && referrer !== uid) {
+      update.referredBy = referrer;
+      const { refereePercent } = await referralSettings();
+      if (refereePercent > 0) {
+        // Fixed id: a duplicate run can't issue a second welcome coupon.
+        await db()
+          .doc(`users/${uid}/coupons/welcome`)
+          .create({
+            percent: refereePercent,
+            reason: 'welcome',
+            status: 'available',
+            createdAt: FieldValue.serverTimestamp(),
+          })
+          .catch((e) => {
+            if (e.code !== ALREADY_EXISTS) throw e;
+          });
+      }
+    } else {
+      update.referralCodeInvalid = true;
+      logger.info('Unknown or own referral code at sign-up', { uid });
+    }
+  }
+  await event.data.ref.update(update);
 });
 
 export const onServiceRequestCreated = onDocumentCreated(

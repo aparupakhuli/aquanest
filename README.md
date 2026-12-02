@@ -30,6 +30,8 @@ Razorpay is in **test mode**. Use card `4111 1111 1111 1111`, any future expiry 
 - **Pricing by role:** retail for customers and wholesale for approved dealers. Admins can add a minimum order quantity and tiered bulk discounts (for example 10+ units −5%) under **Admin → menu → Dealer pricing**.
 - **Bulk ordering for dealers:** ±10 steps, typing an exact quantity, "add N more for X% off" hints, and one-tap **Reorder** of past orders.
 - **Checkout:** Razorpay on Android and iOS, cash on delivery, and a delivery pin on an OpenStreetMap map (search, tap, or use my location). Admins can open the pin from the order.
+- **Referrals:** every user gets a code to share from the account sheet (tap your avatar). A friend who signs up with it gets a welcome discount, and the referrer gets a one-time discount when that friend's first order is delivered. Admins set both percentages under **Admin → menu → Referral rewards**; they are off (0%) until set. Rewards are issued and redeemed only by Cloud Functions.
+- **Look and feel:** light and dark mode (System / Light / Dark in the account sheet or admin menu), a full-screen zoomable product photo viewer, and subtle motion (grid fade-in, tab cross-fade, animated cart badge and quantities). Motion turns off when the OS "remove animations" setting is on.
 - **Orders and service:** order history with status, service booking (installation, repair, filter change and so on), and admin status updates.
 - **Notifications** (Cloud Functions):
   - Push (FCM, Android) for order, service and dealer-approval updates.
@@ -51,7 +53,7 @@ lib/
 functions/    Cloud Functions: order price check + notifications
 firestore.rules, firebase-tests/   security rules and their emulator tests
 tools/        admin scripts: test accounts, product image backfill
-automation/   n8n workflow that posts products to Instagram
+automation/   n8n workflow that posts products to Instagram and WhatsApp Status
 docs/         code review, demo script
 ```
 
@@ -103,6 +105,8 @@ npm run images                    # all products without an image
 ## Limitations
 
 - **Generated product images are illustrations**, not photos of the real products.
+- **Referrals need the Cloud Functions deployed.** Until they are, new users get no code and coupons aren't issued. After deploying, run `cd tools && npm run referral-codes` once to give existing users a code.
+- **WhatsApp Status uses WAHA, an unofficial WhatsApp Web API.** The number can be banned; use a spare one.
 - **Web checkout simulates payment.** The Razorpay plugin doesn't support web, so the web build shows a test payment dialog. Use the Android app for real test-mode payments. Don't take real orders through the web build.
 - **The Razorpay payment signature isn't verified on a server.** Orders are re-priced and flagged on the server, but a payment ID is not proven to be real.
 - **Stock isn't reserved or reduced** when an order is placed.

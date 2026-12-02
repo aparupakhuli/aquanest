@@ -35,8 +35,11 @@ service cloud.firestore {
       // Sign-up: you may only create your own profile, as a customer or a
       // *pending* dealer. Nobody can make themselves admin or approve themselves.
       allow create: if isSelf(uid)
-        && incoming().keys().hasOnly(['name', 'email', 'phone', 'role', 'dealerStatus', 'createdAt'])
+        && incoming().keys().hasOnly(['name', 'email', 'phone', 'role', 'dealerStatus', 'createdAt', 'referredByCode'])
         && incoming().name is string && incoming().name.size() > 0
+        && (!('referredByCode' in incoming())
+            || (incoming().referredByCode is string
+                && incoming().referredByCode.matches('^[A-Z0-9]{4,12}$')))
         && (
           (incoming().role == 'customer' && incoming().dealerStatus == 'none')
           || (incoming().role == 'dealer' && incoming().dealerStatus == 'pending')
@@ -47,6 +50,17 @@ service cloud.firestore {
       allow update: if (isSelf(uid) && changedKeys().hasOnly(['name', 'phone', 'fcmTokens']))
         || isAdmin();
       allow delete: if isAdmin();
+
+      // Referral rewards: issued and spent only by Cloud Functions.
+      match /coupons/{couponId} {
+        allow read: if isSelf(uid) || isAdmin();
+        allow write: if false;
+      }
+    }
+
+    // Referral code → uid lookup, used only by Cloud Functions.
+    match /referralCodes/{code} {
+      allow read, write: if false;
     }
 
     // ---------- Catalogue & settings ----------
@@ -71,7 +85,11 @@ service cloud.firestore {
         && incoming().status == 'placed'
         && incoming().role == myProfile().role
         && incoming().total is int && incoming().total > 0
-        && incoming().items is list && incoming().items.size() > 0;
+        && incoming().items is list && incoming().items.size() > 0
+        // A coupon must be one of your own, still unused. (The function
+        // re-checks it in a transaction and marks it used.)
+        && (!('couponId' in incoming())
+            || get(/databases/$(database)/documents/users/$(request.auth.uid)/coupons/$(incoming().couponId)).data.status == 'available');
 
       allow update: if isAdmin() && changedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if false;

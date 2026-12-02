@@ -75,9 +75,12 @@ class OrderCard extends StatelessWidget {
         tilePadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         shape: const RoundedRectangleBorder(),
-        leading: const CircleAvatar(
-          backgroundColor: AppColors.accentSoft,
-          child: Icon(Icons.inventory_2_outlined, color: AppColors.accent),
+        leading: CircleAvatar(
+          backgroundColor: context.palette.accentSoft,
+          child: const Icon(
+            Icons.inventory_2_outlined,
+            color: AppColors.accent,
+          ),
         ),
         title: Text(rupees(order.total), style: text.titleMedium),
         subtitle: Text(
@@ -107,7 +110,7 @@ class OrderCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       '${it['name']}  × ${it['qty']}'
-                      '${((it['discountPercent'] as num?) ?? 0) > 0 ? '  (−${_pct(it['discountPercent'] as num)}% bulk)' : ''}',
+                      '${((it['discountPercent'] as num?) ?? 0) > 0 ? '  (−${formatPercent(it['discountPercent'] as num)}% bulk)' : ''}',
                     ),
                   ),
                   Text(
@@ -120,14 +123,35 @@ class OrderCard extends StatelessWidget {
                 ],
               ),
             ),
+          if (order.discount > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Referral reward (${formatPercent(order.couponPercent)}% off)',
+                      style: const TextStyle(color: AppColors.success),
+                    ),
+                  ),
+                  Text(
+                    '−${rupees(order.discount)}',
+                    style: const TextStyle(
+                      color: AppColors.success,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Divider(),
           ),
-          _detail(Icons.payments_outlined, order.paymentLabel, text),
-          _detail(Icons.location_on_outlined, order.address, text),
+          _detail(context, Icons.payments_outlined, order.paymentLabel, text),
+          _detail(context, Icons.location_on_outlined, order.address, text),
           if (extraDetails != null)
-            _detail(Icons.person_outline, extraDetails!, text),
+            _detail(context, Icons.person_outline, extraDetails!, text),
           if (order.lat != null || onReorder != null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -155,15 +179,17 @@ class OrderCard extends StatelessWidget {
     );
   }
 
-  static String _pct(num v) =>
-      v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(1);
-
-  Widget _detail(IconData icon, String value, TextTheme text) => Padding(
+  Widget _detail(
+    BuildContext context,
+    IconData icon,
+    String value,
+    TextTheme text,
+  ) => Padding(
     padding: const EdgeInsets.only(top: 6),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: AppColors.inkMuted),
+        Icon(icon, size: 18, color: context.palette.inkMuted),
         const SizedBox(width: 8),
         Expanded(child: Text(value, style: text.bodySmall)),
       ],

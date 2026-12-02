@@ -1,4 +1,4 @@
-# AquaNest → Instagram autopost (n8n)
+# AquaNest → Instagram + WhatsApp Status autopost (n8n)
 
 Every day at 10:00 IST this workflow takes the next unposted product from a Google Sheet, writes a caption with Groq, generates a product image with Hugging Face, hosts it on Cloudinary, publishes it to Instagram, and marks the row as posted.
 
@@ -8,6 +8,8 @@ Test run ───────┴─> Config → Read Products → Pick Product 
   → Hugging Face: Generate Image → Cloudinary: Upload → Prepare Post → Instagram: Create Media
   → Wait 10s → Instagram: Check Status → Container Ready? → Is Ready ─ yes → Instagram: Publish → Mark Posted
                                                                └─ no → back to Wait 10s (max ~2 min)
+  Mark Posted → WhatsApp Enabled? ─ yes → WhatsApp: Post Status ─ ok → Mark WhatsApp Posted
+                                                                 └─ error → Mark WhatsApp Failed
 ```
 
 | File | What it is |
@@ -95,8 +97,52 @@ The workflow **"AquaNest – Instagram Product Autopost"** is already imported, 
    4. Paste the client ID and secret into n8n and click **Sign in with Google**.
 3. Open each node with a credential warning and select the credential.
 
+## 5b. WhatsApp Status (WAHA), optional
+
+After Instagram publishes, the same image and caption (hashtags removed) is
+posted to your WhatsApp Status through [WAHA](https://waha.devlike.pro), a
+self-hosted WhatsApp HTTP API.
+
+> **Ban risk.** WAHA drives WhatsApp Web unofficially. WhatsApp can restrict
+> or ban the number. **Use a spare number, not your business line.** One
+> status a day is low-risk, but there is no guarantee.
+
+1. Run WAHA next to n8n on a shared Docker network, so n8n can reach it at
+   `http://waha:3000`. The port is bound to localhost only: WAHA's docs say
+   never to expose it publicly.
+   ```bash
+   docker network create aquanest            # once
+   docker network connect aquanest n8n
+   docker run -d --name waha --restart unless-stopped --network aquanest \
+     -p 127.0.0.1:3000:3000 \
+     -e WAHA_API_KEY=choose-a-long-random-key \
+     -e WAHA_DASHBOARD_USERNAME=admin -e WAHA_DASHBOARD_PASSWORD=choose-a-password \
+     -v waha-sessions:/app/.sessions \
+     devlikeapro/waha
+   ```
+   (Check WAHA's install docs for the current session-storage path if
+   sessions don't survive a restart.)
+2. Open http://localhost:3000/dashboard, start the **default** session and
+   scan the QR code with the spare phone (WhatsApp → Linked devices).
+   Wait until the session shows **WORKING**.
+3. In n8n, create a **Header Auth** credential named **WAHA API**: name
+   `X-Api-Key`, value = the `WAHA_API_KEY` you chose. Select it on
+   **WhatsApp: Post Status**.
+4. In **Config**: `wahaUrl` (default `http://waha:3000`), `wahaSession`
+   (default `default`). Set `whatsappEnabled` to `false` to skip WhatsApp.
+5. Add two columns to the sheet: `waStatus` and `waPostedAt` (already in
+   `products.csv`). Each run writes `posted` or `failed: <reason>` there.
+   A WhatsApp failure never fails the run, because the Instagram post is
+   already live.
+
+Notes
+- The status goes to all your contacts (or the audience set in WhatsApp's
+  Status privacy settings).
+- The caption drops hashtag words, so a `#` inside a sentence (e.g. "#1")
+  is removed too.
+
 ## 6. Test, then activate
-1. **Dry run without posting:** right-click **Instagram: Publish → Deactivate**, then click **Test run → Execute workflow**. Check:
+1. **Dry run without posting:** right-click **Instagram: Publish → Deactivate** (this also skips WhatsApp, which runs after it), then click **Test run → Execute workflow**. Check:
    - the caption in *Parse AI Output*;
    - the image in Cloudinary (open *Prepare Post → igImageUrl*);
    - that *Instagram: Check Status* reaches `FINISHED`.

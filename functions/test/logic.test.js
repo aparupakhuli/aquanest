@@ -192,3 +192,79 @@ describe('channels', () => {
     assert.equal(await sendPush(db, messaging, {}, ['u1'], { title: 'T', body: 'B' }), 0);
   });
 });
+
+describe('referrals', () => {
+  test('generateCode is 7 readable characters', async () => {
+    const { generateCode, CODE_LENGTH } = await import('../src/referral.js');
+    for (let i = 0; i < 200; i++) {
+      const c = generateCode();
+      assert.equal(c.length, CODE_LENGTH);
+      assert.match(c, /^[A-HJKMNP-Z2-9]+$/);
+    }
+    assert.equal(generateCode(() => 0), 'AAAAAAA');
+  });
+
+  test('normalizeCode matches the app', async () => {
+    const { normalizeCode } = await import('../src/referral.js');
+    assert.equal(normalizeCode(' ab-12 cd '), 'AB12CD');
+    assert.equal(normalizeCode(undefined), '');
+  });
+
+  test('parseReferralSettings clamps to 0–90', async () => {
+    const { parseReferralSettings } = await import('../src/referral.js');
+    assert.deepEqual(parseReferralSettings(undefined), { refereePercent: 0, referrerPercent: 0 });
+    assert.deepEqual(parseReferralSettings({ refereePercent: 150, referrerPercent: -5 }), { refereePercent: 90, referrerPercent: 0 });
+  });
+
+  test('couponProblem', async () => {
+    const { couponProblem } = await import('../src/referral.js');
+    const order = { couponId: 'c1', couponPercent: 10 };
+    assert.equal(couponProblem({ status: 'available', percent: 10 }, order, 'o1'), null);
+    assert.equal(couponProblem({ status: 'used', usedOrderId: 'o1', percent: 10 }, order, 'o1'), null);
+    assert.match(couponProblem({ status: 'used', usedOrderId: 'o2', percent: 10 }, order, 'o1'), /already used/);
+    assert.match(couponProblem({ status: 'available', percent: 5 }, order, 'o1'), /5% but order claims 10%/);
+    assert.match(couponProblem(null, order, 'o1'), /unknown coupon c1/);
+  });
+
+  test('verifyOrder accepts a correct coupon discount', () => {
+    const o = {
+      role: 'customer', items: [{ productId: 'a', qty: 3, unitPrice: 1000 }],
+      subtotal: 3000, couponId: 'c1', couponPercent: 10, discount: 300, total: 2700,
+    };
+    const r = verifyOrder(o, customer, { a: product }, terms, { percent: 10, problem: null });
+    assert.deepEqual(r, { ok: true, expectedTotal: 2700, problems: [] });
+  });
+
+  test('verifyOrder rounds the discount like Dart', () => {
+    // 999 × 12.5% = 124.875 → 125
+    const o = {
+      role: 'customer', items: [{ productId: 'x', qty: 1, unitPrice: 999 }],
+      subtotal: 999, couponId: 'c', couponPercent: 12.5, discount: 125, total: 874,
+    };
+    assert.equal(verifyOrder(o, customer, { x: { retailPrice: 999 } }, terms, { percent: 12.5, problem: null }).ok, true);
+  });
+
+  test('verifyOrder flags a used coupon and expects full price', () => {
+    const o = {
+      role: 'customer', items: [{ productId: 'a', qty: 1, unitPrice: 1000 }],
+      subtotal: 1000, couponId: 'c1', couponPercent: 10, discount: 100, total: 900,
+    };
+    const r = verifyOrder(o, customer, { a: product }, terms, { percent: 10, problem: 'coupon c1 was already used' });
+    assert.equal(r.ok, false);
+    assert.equal(r.expectedTotal, 1000);
+    assert.match(r.problems.join('|'), /already used/);
+  });
+
+  test('verifyOrder flags an inflated discount', () => {
+    const o = {
+      role: 'customer', items: [{ productId: 'a', qty: 1, unitPrice: 1000 }],
+      subtotal: 1000, couponId: 'c1', couponPercent: 10, discount: 500, total: 500,
+    };
+    const r = verifyOrder(o, customer, { a: product }, terms, { percent: 10, problem: null });
+    assert.match(r.problems.join('|'), /discount 500, expected 100/);
+  });
+
+  test('referral reward message', () => {
+    assert.equal(msg.referralRewarded('Cara', 5).body, 'Cara received their first order. You get 5% off your next order.');
+  });
+});

@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'preferences.dart';
 import 'theme.dart';
 
 /// ₹12,999 (Indian digit grouping: 1,23,456).
@@ -18,6 +19,10 @@ String rupees(num amount) {
   if (rest.isNotEmpty) groups.insert(0, rest);
   return '$sign₹${groups.join(',')},$last3';
 }
+
+/// "5" for 5.0, "12.5" for 12.5.
+String formatPercent(num v) =>
+    v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(1);
 
 const _months = [
   'Jan',
@@ -70,14 +75,17 @@ class ProductImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = categoryStyle(category);
     final fallback = Center(
-      child: Icon(style.icon, size: iconSize, color: AppColors.accent),
+      child: Icon(
+        categoryIcon(category),
+        size: iconSize,
+        color: AppColors.accent,
+      ),
     );
     return ClipRRect(
       borderRadius: radius,
       child: ColoredBox(
-        color: style.tint,
+        color: context.palette.tintFor(category),
         child: imageUrl.isEmpty
             ? fallback
             : Image.network(
@@ -155,7 +163,7 @@ class InitialAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CircleAvatar(
     radius: radius,
-    backgroundColor: AppColors.accentSoft,
+    backgroundColor: context.palette.accentSoft,
     child: Text(
       name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase(),
       style: TextStyle(
@@ -189,15 +197,25 @@ class CircleIconButton extends StatelessWidget {
       tooltip: tooltip,
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        backgroundColor: filled ? AppColors.accentSoft : Colors.white,
-        foregroundColor: AppColors.ink,
+        backgroundColor: filled
+            ? context.palette.accentSoft
+            : context.palette.card,
+        foregroundColor: context.palette.ink,
         fixedSize: const Size(48, 48),
-        side: filled ? null : const BorderSide(color: AppColors.border),
+        side: filled ? null : BorderSide(color: context.palette.border),
       ),
       icon: Badge(
         isLabelVisible: badge > 0,
-        backgroundColor: AppColors.ink,
-        label: Text('$badge'),
+        backgroundColor: AppColors.accent,
+        // The count pops when it changes (e.g. after "Add to cart").
+        label: AnimatedSwitcher(
+          duration: Motion.of(context, Motion.medium),
+          transitionBuilder: (child, anim) => ScaleTransition(
+            scale: CurvedAnimation(parent: anim, curve: Curves.elasticOut),
+            child: child,
+          ),
+          child: Text('$badge', key: ValueKey(badge)),
+        ),
         child: Icon(icon),
       ),
     );
@@ -220,18 +238,18 @@ class BusyButton extends StatelessWidget {
   Widget build(BuildContext context) => FilledButton(
     onPressed: busy ? null : onPressed,
     child: busy
-        ? const SizedBox.square(
+        ? SizedBox.square(
             dimension: 22,
             child: CircularProgressIndicator(
               strokeWidth: 2.5,
-              color: Colors.white,
+              color: context.palette.onInk,
             ),
           )
         : Text(label),
   );
 }
 
-/// Sticky white bar with a top hairline, for totals and primary actions.
+/// Sticky bar with a top hairline, for totals and primary actions.
 class BottomActionBar extends StatelessWidget {
   final Widget child;
   const BottomActionBar({super.key, required this.child});
@@ -239,9 +257,9 @@ class BottomActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-    decoration: const BoxDecoration(
-      color: Colors.white,
-      border: Border(top: BorderSide(color: AppColors.border)),
+    decoration: BoxDecoration(
+      color: context.palette.card,
+      border: Border(top: BorderSide(color: context.palette.border)),
     ),
     child: SafeArea(top: false, child: child),
   );
@@ -354,10 +372,73 @@ class SectionCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: padding,
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.palette.card,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.border),
+      border: Border.all(color: context.palette.border),
     ),
     child: child,
   );
+}
+
+/// System / Light / Dark picker. Also used from the admin menu.
+class ThemeModeSelector extends ConsumerWidget {
+  const ThemeModeSelector({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(themeModeProvider);
+    return SegmentedButton<ThemeMode>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(
+          value: ThemeMode.system,
+          icon: Icon(Icons.brightness_auto_outlined),
+          label: Text('System'),
+        ),
+        ButtonSegment(
+          value: ThemeMode.light,
+          icon: Icon(Icons.light_mode_outlined),
+          label: Text('Light'),
+        ),
+        ButtonSegment(
+          value: ThemeMode.dark,
+          icon: Icon(Icons.dark_mode_outlined),
+          label: Text('Dark'),
+        ),
+      ],
+      selected: {mode},
+      onSelectionChanged: (s) =>
+          ref.read(themeModeProvider.notifier).set(s.first),
+    );
+  }
+}
+
+/// Fades and slides its child up into place when first built. [index]
+/// staggers items in a list or grid (capped so long lists don't wait).
+class FadeSlideIn extends StatelessWidget {
+  final Widget child;
+  final int index;
+  const FadeSlideIn({super.key, required this.child, this.index = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Motion.of(context, Motion.medium);
+    if (base == Duration.zero) return child;
+    final delay = 40 * index.clamp(0, 8);
+    final total = base + Duration(milliseconds: delay);
+    final start = delay / total.inMilliseconds;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: total,
+      curve: Interval(start, 1, curve: Motion.curve),
+      builder: (_, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, 16 * (1 - t)),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
+  }
 }

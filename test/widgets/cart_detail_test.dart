@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:water_purifier_application/core/image_lightbox.dart';
+import 'package:water_purifier_application/core/widgets.dart';
 import 'package:water_purifier_application/core/providers.dart';
 import 'package:water_purifier_application/features/customer/cart_screen.dart';
 import 'package:water_purifier_application/features/customer/product_detail_screen.dart';
@@ -70,9 +72,7 @@ void main() {
   });
 
   group('ProductDetailScreen', () {
-    testWidgets('shows description and stock; add to cart updates label', (
-      t,
-    ) async {
+    testWidgets('shows description and stock; add swaps to stepper', (t) async {
       await pumpApp(
         t,
         ProductDetailScreen(product: p),
@@ -85,8 +85,59 @@ void main() {
 
       await t.tap(find.text('Add to cart'));
       await t.pumpAndSettle();
-      expect(find.text('Add another (1 in cart)'), findsOneWidget);
-      expect(containerOf(t, ProductDetailScreen).read(cartCountProvider), 1);
+      final c = containerOf(t, ProductDetailScreen);
+      expect(c.read(cartCountProvider), 1);
+      expect(find.text('Add to cart'), findsNothing);
+      expect(find.text('View cart'), findsOneWidget);
+
+      await t.tap(find.byTooltip('Increase'));
+      await t.pumpAndSettle();
+      expect(c.read(cartCountProvider), 2);
+      expect(
+        find.descendant(of: find.byType(QtyStepper), matching: find.text('2')),
+        findsOneWidget,
+      );
+
+      // Removing the last unit brings "Add to cart" back.
+      await t.tap(find.byTooltip('Decrease'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Remove'));
+      await t.pumpAndSettle();
+      expect(c.read(cartCountProvider), 0);
+      expect(find.text('Add to cart'), findsOneWidget);
+    });
+
+    testWidgets('no zoom hint without a photo; lightbox opens with one', (
+      t,
+    ) async {
+      await pumpApp(
+        t,
+        ProductDetailScreen(product: p),
+        overrides: [userOverride(customer)],
+      );
+      expect(find.text('Tap to zoom'), findsNothing);
+
+      await pumpApp(
+        t,
+        ProductDetailScreen(
+          product: makeProduct(imageUrl: 'https://example.com/ro.png'),
+        ),
+        overrides: [userOverride(customer)],
+      );
+      expect(find.text('Tap to zoom'), findsOneWidget);
+      await t.tap(find.byType(ProductImage));
+      await t.pumpAndSettle();
+      expect(find.byType(ImageLightbox), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      // The zoomable area fills the screen (regression: it was squeezed
+      // into the top bar's height).
+      expect(
+        t.getSize(find.byType(InteractiveViewer)).height,
+        greaterThan(600),
+      );
+      await t.tap(find.byTooltip('Close'));
+      await t.pumpAndSettle();
+      expect(find.byType(ImageLightbox), findsNothing);
     });
 
     testWidgets('empty description fallback and out of stock', (t) async {

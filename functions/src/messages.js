@@ -72,6 +72,13 @@ export function serviceStatusChanged(request) {
   };
 }
 
+export function referralRewarded(friendName, percent) {
+  return {
+    title: 'You earned a referral reward',
+    body: `${friendName || 'Your friend'} received their first order. You get ${percent}% off your next order.`,
+  };
+}
+
 export function dealerStatusChanged(user) {
   const approved = user.dealerStatus === 'approved';
   return {

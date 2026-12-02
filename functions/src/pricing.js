@@ -21,7 +21,7 @@ export function discountFor(pricing, qty) {
 const isApprovedDealer = (user) => user?.role === 'dealer' && user?.dealerStatus === 'approved';
 
 // Dart's double.round() rounds half away from zero; Math.round rounds half up.
-const roundHalfAwayFromZero = (x) => Math.sign(x) * Math.round(Math.abs(x));
+export const roundHalfAwayFromZero = (x) => Math.sign(x) * Math.round(Math.abs(x));
 
 /** Unit price for one line, exactly as LinePrice.of computes it. */
 export function linePrice(product, user, qty, pricing) {
@@ -38,8 +38,11 @@ export function linePrice(product, user, qty, pricing) {
  * Re-prices an order from the catalogue. Returns { ok, expectedTotal, problems }.
  * Prices are compared against the *current* catalogue, so a price edit made
  * seconds before an order can show up as a mismatch: admins review those.
+ *
+ * [coupon] is { percent, problem } when the order used a referral coupon:
+ * percent is what the coupon is really worth, problem is set if it can't be used.
  */
-export function verifyOrder(order, user, productsById, pricing) {
+export function verifyOrder(order, user, productsById, pricing, coupon = null) {
   const problems = [];
   if (order.role !== (user?.role ?? 'customer')) {
     problems.push(`order role "${order.role}" does not match profile role "${user?.role}"`);
@@ -59,6 +62,20 @@ export function verifyOrder(order, user, productsById, pricing) {
       problems.push(`${item.productId} priced ${item.unitPrice}, expected ${unitPrice}`);
     }
     expectedTotal += unitPrice * qty;
+  }
+  const subtotal = expectedTotal;
+  if (order.subtotal !== undefined && Number(order.subtotal) !== subtotal) {
+    problems.push(`subtotal ${order.subtotal}, expected ${subtotal}`);
+  }
+  if (order.couponId) {
+    if (coupon?.problem) problems.push(coupon.problem);
+    const discount = coupon && !coupon.problem
+      ? roundHalfAwayFromZero((subtotal * coupon.percent) / 100)
+      : 0;
+    if (Number(order.discount ?? 0) !== discount) {
+      problems.push(`discount ${order.discount}, expected ${discount}`);
+    }
+    expectedTotal = subtotal - discount;
   }
   if (Number(order.total) !== expectedTotal) {
     problems.push(`total ${order.total}, expected ${expectedTotal}`);

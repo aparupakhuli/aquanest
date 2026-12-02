@@ -4,6 +4,8 @@ class AppOrder {
   final String id, userId, userName, userEmail, role, status;
   final String paymentMethod, paymentId, address, userPhone;
   final int total;
+  final int discount; // referral reward taken off the subtotal
+  final double couponPercent;
   final List<Map<String, dynamic>> items;
   final DateTime? createdAt;
   final double? lat, lng; // delivery point picked on the map
@@ -26,6 +28,8 @@ class AppOrder {
     this.lat,
     this.lng,
     this.priceMismatch = false,
+    this.discount = 0,
+    this.couponPercent = 0,
   });
 
   String get paymentLabel => switch (paymentMethod) {
@@ -48,6 +52,8 @@ class AppOrder {
       paymentId: m['paymentId'] ?? '',
       address: m['address'] ?? '',
       total: (m['total'] ?? 0).toInt(),
+      discount: (m['discount'] as num?)?.toInt() ?? 0,
+      couponPercent: (m['couponPercent'] as num?)?.toDouble() ?? 0,
       items: List<Map<String, dynamic>>.from(m['items'] ?? []),
       createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
       userPhone: m['userPhone'] ?? '',

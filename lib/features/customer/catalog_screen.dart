@@ -5,6 +5,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/app_user.dart';
 import '../../models/product.dart';
+import 'account_sheet.dart';
 import 'cart_screen.dart';
 import 'product_detail_screen.dart';
 
@@ -66,7 +67,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                   for (final c in categories)
                     _CategoryChip(
                       label: c,
-                      icon: categoryStyle(c).icon,
+                      icon: categoryIcon(c),
                       selected: _category == c,
                       onTap: () => setState(() => _category = c),
                     ),
@@ -118,8 +119,12 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                           crossAxisSpacing: 14,
                         ),
                     itemCount: shown.length,
-                    itemBuilder: (_, i) =>
-                        ProductCard(product: shown[i], user: user),
+                    itemBuilder: (_, i) => FadeSlideIn(
+                      // Re-run the entrance when the filter changes.
+                      key: ValueKey('${_category}_${_query}_${shown[i].id}'),
+                      index: i,
+                      child: ProductCard(product: shown[i], user: user),
+                    ),
                   ),
                 ),
               ];
@@ -145,7 +150,7 @@ class _Header extends ConsumerWidget {
         children: [
           InkWell(
             borderRadius: BorderRadius.circular(99),
-            onTap: () => _showAccount(context, ref),
+            onTap: () => showAccountSheet(context),
             child: InitialAvatar(name, radius: 24),
           ),
           const SizedBox(width: 12),
@@ -175,46 +180,6 @@ class _Header extends ConsumerWidget {
       ),
     );
   }
-
-  void _showAccount(BuildContext context, WidgetRef ref) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      builder: (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                user?.name ?? '',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                [
-                  user?.email,
-                  user?.phone,
-                ].whereType<String>().where((s) => s.isNotEmpty).join('  •  '),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 24),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.logout),
-                label: const Text('Sign out'),
-                onPressed: () {
-                  Navigator.pop(sheet);
-                  ref.read(authServiceProvider).logout();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _CategoryChip extends StatelessWidget {
@@ -231,7 +196,7 @@ class _CategoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : AppColors.ink;
+    final fg = selected ? context.palette.onInk : context.palette.ink;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: ChoiceChip(
@@ -313,9 +278,9 @@ class ProductCard extends ConsumerWidget {
               IconButton.filled(
                 tooltip: outOfStock ? 'Out of stock' : 'Add to cart',
                 style: IconButton.styleFrom(
-                  backgroundColor: AppColors.ink,
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: AppColors.border,
+                  backgroundColor: context.palette.ink,
+                  foregroundColor: context.palette.onInk,
+                  disabledBackgroundColor: context.palette.border,
                 ),
                 onPressed: outOfStock
                     ? null

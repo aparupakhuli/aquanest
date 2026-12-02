@@ -44,6 +44,8 @@ firebase deploy --only firestore:rules       # .firebaserc points at water-purif
   - `onOrderCreated` re-prices the order and writes `priceCheck`/`expectedTotal`.
   - Order, service and dealer-status triggers send notifications through `src/channels.js`: FCM, EmailJS and TextBee.
   - Each channel turns itself off when its settings are empty. Secrets come from `defineSecret`, never from the app.
+- **Referrals:** `models/referral.dart` (`ReferralSettings` in `settings/referral`, `Coupon` in `users/{uid}/coupons`). The `onUserCreated` function assigns `referralCode` (reserved in `referralCodes/{code}`) and turns `referredByCode` into `referredBy` plus a welcome coupon. Checkout applies `bestCoupon` and writes `subtotal`/`couponId`/`couponPercent`/`discount`/`total`. `onOrderCreated` redeems the coupon in a transaction, and the first `delivered` order rewards the referrer once (`referralRewarded`). The app never writes coupons, and the rules forbid it. `couponDiscount` must match `functions/src/pricing.js`.
+- **Theme:** `AppColors` holds only the brand and status colours that work in both modes. Anything that changes between light and dark comes from `context.palette` (`AppPalette` theme extension in `core/theme.dart`). Never hard-code `Colors.white` for surfaces or text. Theme mode is saved in SharedPreferences (`core/preferences.dart`); `main()` loads it before `runApp` and overrides `sharedPreferencesProvider`. Use `Motion.of(context, …)` for animation durations so the OS reduce-motion setting is respected.
 - **Push:** `services/push_service.dart` saves the device's FCM token to `users/{uid}.fcmTokens` (Android only) and removes it on logout.
 - **Maps:** flutter_map with OpenStreetMap tiles and Nominatim (`services/geocoding_service.dart`). Search runs only on submit, to respect Nominatim's usage policy. Orders store an optional `location` GeoPoint.
 - **Admin scripts** (`tools/`, firebase-admin with a service account set in `tools/.env`): `create-test-accounts.mjs` and `backfill-product-images.mjs` (Hugging Face → Cloudinary → `imageUrl`).
@@ -56,7 +58,7 @@ firebase deploy --only firestore:rules       # .firebaserc points at water-purif
 
 ## Tests
 
-The tests don't need Firebase: they replace the stream providers through `ProviderScope` overrides (see `test/helpers.dart` → `pumpApp`, `userOverride`, `productsOverride`). Never let a test reach `FirebaseFirestore.instance` or `FirebaseAuth.instance`. With Riverpod 3 in a bare `ProviderContainer`, call `container.listen(provider, ...)` before awaiting `.future`, because providers with no listener are paused.
+The tests don't need Firebase: they replace the stream providers through `ProviderScope` overrides (see `test/helpers.dart` → `pumpApp`, `userOverride`, `productsOverride`). Never let a test reach `FirebaseFirestore.instance` or `FirebaseAuth.instance`. `pumpApp` also provides in-memory SharedPreferences, coupons, referral settings and a `brightness:` switch for dark-mode tests. With Riverpod 3 in a bare `ProviderContainer`, call `container.listen(provider, ...)` before awaiting `.future`, because providers with no listener are paused.
 
 ## Known issues
 

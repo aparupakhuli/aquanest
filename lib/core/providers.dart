@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_user.dart';
 import '../models/dealer_pricing.dart';
+import '../models/referral.dart';
 import '../services/auth_service.dart';
 import '../models/product.dart';
 import "../services/order_service.dart";
@@ -83,6 +84,28 @@ final dealerPricingProvider = StreamProvider<DealerPricing>((ref) {
       .doc('settings/dealerPricing')
       .snapshots()
       .map(DealerPricing.fromDoc);
+});
+
+final referralSettingsProvider = StreamProvider<ReferralSettings>((ref) {
+  return FirebaseFirestore.instance
+      .doc('settings/referral')
+      .snapshots()
+      .map(ReferralSettings.fromDoc);
+});
+
+/// The signed-in user's unused coupons, best first.
+final myCouponsProvider = StreamProvider<List<Coupon>>((ref) {
+  final uid = ref.watch(authStateProvider.select((a) => a.value?.uid));
+  if (uid == null) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('users/$uid/coupons')
+      .where('status', isEqualTo: 'available')
+      .snapshots()
+      .map(
+        (s) =>
+            s.docs.map(Coupon.fromDoc).toList()
+              ..sort((a, b) => b.percent.compareTo(a.percent)),
+      );
 });
 
 /// Units a new cart line starts with: the dealer minimum, otherwise 1.

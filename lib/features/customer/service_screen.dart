@@ -117,7 +117,7 @@ class _ServiceScreenState extends ConsumerState<ServiceScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: context.palette.surface,
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
@@ -129,12 +129,12 @@ class _ServiceScreenState extends ConsumerState<ServiceScreen> {
                       _date == null ? 'Pick a date' : formatDate(_date),
                       style: TextStyle(
                         color: _date == null
-                            ? AppColors.inkMuted
-                            : AppColors.ink,
+                            ? context.palette.inkMuted
+                            : context.palette.ink,
                       ),
                     ),
                   ),
-                  const Icon(Icons.chevron_right, color: AppColors.inkMuted),
+                  Icon(Icons.chevron_right, color: context.palette.inkMuted),
                 ],
               ),
             ),
@@ -152,7 +152,7 @@ class _ServiceScreenState extends ConsumerState<ServiceScreen> {
                   child: Row(
                     children: [
                       CircleAvatar(
-                        backgroundColor: AppColors.accentSoft,
+                        backgroundColor: context.palette.accentSoft,
                         child: Icon(
                           _types[r.type] ?? Icons.build_outlined,
                           color: AppColors.accent,
@@ -205,7 +205,7 @@ class _TypeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : AppColors.ink;
+    final fg = selected ? context.palette.onInk : context.palette.ink;
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: onTap,
@@ -213,7 +213,7 @@ class _TypeTile extends StatelessWidget {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: selected ? AppColors.ink : AppColors.surface,
+          color: selected ? context.palette.ink : context.palette.surface,
           borderRadius: BorderRadius.circular(18),
         ),
         child: Row(

@@ -15,6 +15,7 @@ class AuthService {
     required String password,
     required String phone,
     required bool asDealer,
+    String referralCode = '',
   }) async {
     final cred = await _auth.createUserWithEmailAndPassword(
       email: email,
@@ -26,6 +27,8 @@ class AuthService {
       'phone': phone,
       'role': asDealer ? 'dealer' : 'customer',
       'dealerStatus': asDealer ? 'pending' : 'none',
+      // Resolved and rewarded by the onUserCreated Cloud Function.
+      if (referralCode.isNotEmpty) 'referredByCode': referralCode,
       'createdAt': FieldValue.serverTimestamp(),
     });
   }

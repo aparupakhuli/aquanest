@@ -98,7 +98,10 @@ void main() {
     await t.pump();
     final badge = t.widget<Badge>(find.byType(Badge));
     expect(badge.isLabelVisible, isTrue);
-    expect((badge.label! as Text).data, '2');
+    expect(
+      find.descendant(of: find.byType(Badge), matching: find.text('2')),
+      findsOneWidget,
+    );
     expect(find.text('Aqua Pure RO added to cart'), findsOneWidget);
   });
 

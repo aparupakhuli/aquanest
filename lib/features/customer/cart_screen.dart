@@ -125,12 +125,12 @@ class _DealerTermsBanner extends StatelessWidget {
       if (pricing.minOrderQty > 1)
         'Minimum ${pricing.minOrderQty} units per product',
       for (final t in pricing.tiers)
-        '${t.minQty}+ units: ${_pct(t.discountPercent)}% off',
+        '${t.minQty}+ units: ${formatPercent(t.discountPercent)}% off',
     ];
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.accentSoft,
+        color: context.palette.accentSoft,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -141,8 +141,8 @@ class _DealerTermsBanner extends StatelessWidget {
           Expanded(
             child: Text(
               'Dealer terms · ${parts.join(' · ')}',
-              style: const TextStyle(
-                color: AppColors.ink,
+              style: TextStyle(
+                color: context.palette.ink,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -152,9 +152,6 @@ class _DealerTermsBanner extends StatelessWidget {
     );
   }
 }
-
-String _pct(num v) =>
-    v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(1);
 
 class _CartRow extends ConsumerWidget {
   final CartLine line;
@@ -201,7 +198,7 @@ class _CartRow extends ConsumerWidget {
               Text(
                 price.discountPercent > 0
                     ? '${rupees(price.unitPrice)} each '
-                          '(${_pct(price.discountPercent)}% bulk off ${rupees(price.listUnitPrice)})'
+                          '(${formatPercent(price.discountPercent)}% bulk off ${rupees(price.listUnitPrice)})'
                     : '${rupees(price.unitPrice)} each',
                 style: text.bodySmall,
               ),
@@ -211,7 +208,7 @@ class _CartRow extends ConsumerWidget {
                   Expanded(
                     child: Text(rupees(price.total), style: text.titleMedium),
                   ),
-                  _QtyStepper(
+                  QtyStepper(
                     qty: item.qty,
                     step: bulk ? 10 : 1,
                     // Steps are applied to the live cart state, so quick
@@ -235,7 +232,7 @@ class _CartRow extends ConsumerWidget {
                   padding: const EdgeInsets.only(top: 6),
                   child: Pill(
                     'Add ${next.minQty - item.qty} more for '
-                    '${_pct(next.discountPercent)}% off',
+                    '${formatPercent(next.discountPercent)}% off',
                     color: AppColors.accent,
                     icon: Icons.sell_outlined,
                   ),
@@ -250,11 +247,14 @@ class _CartRow extends ConsumerWidget {
 
 /// −/+ buttons around a tappable quantity. With [step] > 1 (dealers), long
 /// steps are offered too, and tapping the number lets you type any quantity.
-class _QtyStepper extends StatelessWidget {
+/// − qty + control. Dealers also get ±[step] buttons; tapping the number
+/// lets the user type an exact quantity.
+class QtyStepper extends StatelessWidget {
   final int qty, step;
   final ValueChanged<int> onStep; // relative change
   final ValueChanged<int> onSet; // exact quantity typed by the user
-  const _QtyStepper({
+  const QtyStepper({
+    super.key,
     required this.qty,
     required this.step,
     required this.onStep,
@@ -280,7 +280,7 @@ class _QtyStepper extends StatelessWidget {
     );
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(99),
       ),
       child: Row(
@@ -298,9 +298,18 @@ class _QtyStepper extends StatelessWidget {
             onTap: () => _typeQty(context),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-              child: Text(
-                '$qty',
-                style: const TextStyle(fontWeight: FontWeight.w700),
+              // The number rolls up or down when it changes.
+              child: AnimatedSwitcher(
+                duration: Motion.of(context, Motion.fast),
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(scale: anim, child: child),
+                ),
+                child: Text(
+                  '$qty',
+                  key: ValueKey(qty),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ),
           ),

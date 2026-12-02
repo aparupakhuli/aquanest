@@ -8,7 +8,8 @@
   "scripts": {
     "accounts": "node --env-file=.env create-test-accounts.mjs",
     "images": "node --env-file=.env backfill-product-images.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "referral-codes": "node --env-file=.env backfill-referral-codes.mjs"
   },
   "dependencies": {
     "firebase-admin": "^14.5.1"

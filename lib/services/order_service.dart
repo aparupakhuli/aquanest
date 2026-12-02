@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/providers.dart';
 import '../models/app_user.dart';
+import '../models/referral.dart';
 
 class OrderService {
   Future<String> placeOrder({
@@ -11,6 +12,7 @@ class OrderService {
     paymentMethod, // 'razorpay' | 'cod' | 'razorpay_test_simulated'
     String paymentId = '',
     ({double lat, double lng})? location,
+    Coupon? coupon,
   }) async {
     // Prices are copied into the order so later price changes don't alter it.
     final items = [
@@ -24,7 +26,10 @@ class OrderService {
           'unitPrice': l.price.unitPrice,
         },
     ];
-    final total = lines.fold<int>(0, (s, l) => s + l.price.total);
+    final subtotal = lines.fold<int>(0, (s, l) => s + l.price.total);
+    final discount = coupon == null
+        ? 0
+        : couponDiscount(subtotal, coupon.percent);
 
     final ref = await FirebaseFirestore.instance.collection('orders').add({
       'userId': user.uid,
@@ -33,7 +38,14 @@ class OrderService {
       'userPhone': user.phone,
       'role': user.role,
       'items': items,
-      'total': total,
+      'subtotal': subtotal,
+      // The onOrderCreated function checks the coupon and marks it used.
+      if (coupon != null) ...{
+        'couponId': coupon.id,
+        'couponPercent': coupon.percent,
+        'discount': discount,
+      },
+      'total': subtotal - discount,
       'status': 'placed',
       'paymentMethod': paymentMethod,
       'paymentId': paymentId,

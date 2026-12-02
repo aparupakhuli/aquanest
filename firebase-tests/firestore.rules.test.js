@@ -47,6 +47,11 @@ beforeEach(async () => {
     await setDoc(doc(f, 'orders/o-cust'), order('cust'));
     await setDoc(doc(f, 'orders/o-dealer'), order('dealer', { role: 'dealer' }));
     await setDoc(doc(f, 'serviceRequests/s-cust'), { userId: 'cust', status: 'open', type: 'Repair' });
+    await setDoc(doc(f, 'users/cust/coupons/c1'), { percent: 10, reason: 'welcome', status: 'available' });
+    await setDoc(doc(f, 'users/cust/coupons/used'), { percent: 10, reason: 'welcome', status: 'used' });
+    await setDoc(doc(f, 'users/dealer/coupons/d1'), { percent: 10, reason: 'referral', status: 'available' });
+    await setDoc(doc(f, 'referralCodes/CARA123'), { uid: 'cust' });
+    await setDoc(doc(f, 'settings/referral'), { refereePercent: 10, referrerPercent: 5 });
   });
 });
 
@@ -145,4 +150,41 @@ describe('service requests', () => {
     assertFails(getDoc(doc(db('dealer'), 'serviceRequests/s-cust'))));
   test('admin updates status', () =>
     assertSucceeds(updateDoc(doc(db('admin'), 'serviceRequests/s-cust'), { status: 'scheduled' })));
+});
+
+describe('referrals', () => {
+  test('sign-up may include a referral code', () =>
+    assertSucceeds(setDoc(doc(db('newbie'), 'users/newbie'), { ...customerProfile, referredByCode: 'CARA123' })));
+  test('referral code must look like a code', () =>
+    assertFails(setDoc(doc(db('newbie'), 'users/newbie'), { ...customerProfile, referredByCode: 'x; drop' })));
+  test('users cannot give themselves a referral code', () =>
+    assertFails(updateDoc(doc(db('cust'), 'users/cust'), { referralCode: 'MINE' })));
+  test('users cannot set who referred them after sign-up', () =>
+    assertFails(updateDoc(doc(db('cust'), 'users/cust'), { referredBy: 'dealer' })));
+  test('user reads own coupons (checkout query)', () =>
+    assertSucceeds(getDocs(query(collection(db('cust'), 'users/cust/coupons'), where('status', '==', 'available')))));
+  test("user cannot read someone else's coupons", () =>
+    assertFails(getDocs(collection(db('dealer'), 'users/cust/coupons'))));
+  test('user cannot mint a coupon', () =>
+    assertFails(setDoc(doc(db('cust'), 'users/cust/coupons/free'), { percent: 90, status: 'available' })));
+  test('user cannot un-use a coupon', () =>
+    assertFails(updateDoc(doc(db('cust'), 'users/cust/coupons/used'), { status: 'available' })));
+  test('nobody reads the referral code table from the app', () =>
+    assertFails(getDoc(doc(db('cust'), 'referralCodes/CARA123'))));
+  test('signed-in user reads referral settings', () =>
+    assertSucceeds(getDoc(doc(db('cust'), 'settings/referral'))));
+  test('customer cannot change referral settings', () =>
+    assertFails(setDoc(doc(db('cust'), 'settings/referral'), { refereePercent: 90 })));
+  test('order with own available coupon is allowed', () =>
+    assertSucceeds(addDoc(collection(db('cust'), 'orders'),
+      order('cust', { subtotal: 100, couponId: 'c1', couponPercent: 10, discount: 10, total: 90 }))));
+  test('order with a used coupon is rejected', () =>
+    assertFails(addDoc(collection(db('cust'), 'orders'),
+      order('cust', { couponId: 'used', couponPercent: 10, discount: 10, total: 90 }))));
+  test("order with someone else's coupon is rejected", () =>
+    assertFails(addDoc(collection(db('cust'), 'orders'),
+      order('cust', { couponId: 'd1', couponPercent: 10, discount: 10, total: 90 }))));
+  test('order with a made-up coupon is rejected', () =>
+    assertFails(addDoc(collection(db('cust'), 'orders'),
+      order('cust', { couponId: 'nope', couponPercent: 50, discount: 50, total: 50 }))));
 });

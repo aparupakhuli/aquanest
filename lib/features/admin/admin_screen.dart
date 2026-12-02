@@ -6,8 +6,10 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/seed_service.dart';
 import '../../models/dealer_pricing.dart';
+import '../../models/referral.dart';
 import '../customer/orders_screen.dart';
 import 'dealer_pricing_dialog.dart';
+import 'referral_settings_dialog.dart';
 
 const _orderStatuses = [
   'placed',
@@ -62,6 +64,7 @@ class AdminScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Keep dealer pricing loaded so the editor opens with the saved values.
     ref.watch(dealerPricingProvider);
+    ref.watch(referralSettingsProvider);
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -75,6 +78,24 @@ class AdminScreen extends ConsumerWidget {
                   context,
                   ref.read(dealerPricingProvider).value ?? DealerPricing.none,
                 ),
+                'referral' => showReferralSettingsDialog(
+                  context,
+                  ref.read(referralSettingsProvider).value ??
+                      ReferralSettings.none,
+                ),
+                'appearance' => showDialog<void>(
+                  context: context,
+                  builder: (d) => AlertDialog(
+                    title: const Text('Appearance'),
+                    content: const ThemeModeSelector(),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(d),
+                        child: const Text('Done'),
+                      ),
+                    ],
+                  ),
+                ),
                 _ => ref.read(authServiceProvider).logout(),
               },
               itemBuilder: (_) => const [
@@ -86,10 +107,24 @@ class AdminScreen extends ConsumerWidget {
                   ),
                 ),
                 PopupMenuItem(
+                  value: 'referral',
+                  child: ListTile(
+                    leading: Icon(Icons.card_giftcard_outlined),
+                    title: Text('Referral rewards'),
+                  ),
+                ),
+                PopupMenuItem(
                   value: 'seed',
                   child: ListTile(
                     leading: Icon(Icons.inventory_2_outlined),
-                    title: Text('Seed products'),
+                    title: Text('Add default products'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'appearance',
+                  child: ListTile(
+                    leading: Icon(Icons.dark_mode_outlined),
+                    title: Text('Appearance'),
                   ),
                 ),
                 PopupMenuItem(
@@ -102,10 +137,10 @@ class AdminScreen extends ConsumerWidget {
               ],
             ),
           ],
-          bottom: const TabBar(
-            indicatorColor: AppColors.ink,
-            labelColor: AppColors.ink,
-            unselectedLabelColor: AppColors.inkMuted,
+          bottom: TabBar(
+            indicatorColor: context.palette.ink,
+            labelColor: context.palette.ink,
+            unselectedLabelColor: context.palette.inkMuted,
             tabs: [
               Tab(text: 'Orders'),
               Tab(text: 'Dealers'),

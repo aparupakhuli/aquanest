@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../models/referral.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -15,11 +16,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
+  final _referral = TextEditingController();
   bool _isRegister = false, _asDealer = false, _busy = false, _hide = true;
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _phone, _password]) {
+    for (final c in [_name, _email, _phone, _password, _referral]) {
       c.dispose();
     }
     super.dispose();
@@ -50,6 +52,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           password: _password.text,
           phone: _phone.text.trim(),
           asDealer: _asDealer,
+          referralCode: normalizeReferralCode(_referral.text),
         );
       } else {
         await auth.login(_email.text.trim(), _password.text);
@@ -121,10 +124,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     onSubmitted: (_) => _busy ? null : _submit(),
                   ),
                   if (_isRegister)
+                    _field(
+                      _referral,
+                      'Referral code (optional)',
+                      Icons.card_giftcard_outlined,
+                      capitalize: true,
+                    ),
+                  if (_isRegister)
                     Container(
                       margin: const EdgeInsets.only(bottom: 12),
                       decoration: BoxDecoration(
-                        color: AppColors.surface,
+                        color: context.palette.surface,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: SwitchListTile(
@@ -148,8 +158,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     label: _isRegister ? 'Create account' : 'Sign in',
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  // Wrap, not Row: narrow phones and large text sizes
+                  // would overflow.
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         _isRegister ? 'Have an account?' : 'New to AquaNest?',
@@ -183,6 +196,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     IconData icon, {
     TextInputType? keyboard,
     bool obscure = false,
+    bool capitalize = false,
     Widget? suffix,
     ValueChanged<String>? onSubmitted,
   }) => Padding(
@@ -191,6 +205,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       controller: c,
       keyboardType: keyboard,
       obscureText: obscure,
+      textCapitalization: capitalize
+          ? TextCapitalization.characters
+          : TextCapitalization.none,
       onSubmitted: onSubmitted,
       textInputAction: onSubmitted == null
           ? TextInputAction.next

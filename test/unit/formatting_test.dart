@@ -99,16 +99,22 @@ void main() {
     });
   });
 
-  group('categoryStyle', () {
+  group('category styling', () {
     test('known categories have distinct icons', () {
-      final icons = categories.map((c) => categoryStyle(c).icon).toSet();
+      final icons = categories.map(categoryIcon).toSet();
       expect(icons.length, categories.length);
     });
-    test('unknown falls back to category icon and surface tint', () {
-      final s = categoryStyle('Mystery');
-      expect(s.icon, Icons.category_outlined);
-      expect(s.tint, AppColors.surface);
-      expect(categoryStyle('').icon, Icons.category_outlined);
+    test('unknown falls back to the generic icon and tint', () {
+      expect(categoryIcon('Mystery'), Icons.category_outlined);
+      expect(categoryIcon(''), Icons.category_outlined);
+      for (final p in [AppPalette.light, AppPalette.dark]) {
+        expect(p.tintFor('Mystery'), p.categoryTints.last);
+        expect(p.tintFor('Pump'), p.categoryTints[2]);
+      }
+    });
+    test('light and dark palettes cover every category', () {
+      expect(AppPalette.light.categoryTints.length, categories.length + 1);
+      expect(AppPalette.dark.categoryTints.length, categories.length + 1);
     });
   });
 }
